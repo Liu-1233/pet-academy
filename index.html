@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>宠物学园 - 班级电子宠物平台</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+
+<div id="app">
+  <button class="hamburger" id="hamburger-btn" aria-label="打开菜单">☰</button>
+  <nav class="sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <h1 class="logo">🐾 宠物学园</h1>
+      <button class="sidebar-close" id="sidebar-close">&times;</button>
+    </div>
+    <div class="sidebar-class" id="sidebar-class">
+      <select id="class-select"></select>
+      <button class="btn-icon" id="btn-add-class" title="新建班级">＋</button>
+      <button class="btn-icon" id="btn-manage-class" title="管理班级">⚙</button>
+    </div>
+    <ul class="sidebar-nav">
+      <li class="nav-item active" data-view="dashboard">📊 总览</li>
+      <li class="nav-item" data-view="students">👥 学生管理</li>
+      <li class="nav-item" data-view="pets">🐾 宠物乐园</li>
+      <li class="nav-item" data-view="leaderboard">🏆 排行榜</li>
+      <li class="nav-item" data-view="tools">🛠 课堂工具</li>
+      <li class="nav-item" data-view="morning-reading">🐕 早读模式</li>
+      <li class="nav-item" data-view="shop">🏪 积分商城</li>
+      <li class="nav-item" data-view="settings">⚙ 设置</li>
+    </ul>
+    <div class="sidebar-footer">
+      <div class="sync-status" id="sync-status">
+        <span class="sync-dot" id="sync-dot"></span>
+        <span id="sync-text">未绑定教室码</span>
+      </div>
+      <button class="btn-sm" id="btn-bind-room">绑定教室码</button>
+      <button class="btn-sm" id="btn-export-json">📦 导出备份</button>
+      <button class="btn-sm" id="btn-import-json">📥 导入备份</button>
+      <input type="file" id="import-file" accept=".json" style="display:none">
+    </div>
+  </nav>
+
+  <main class="main-content" id="main-content">
+
+    <div class="view active" id="view-dashboard">
+      <div class="view-header">
+        <h2>📊 班级总览</h2>
+      </div>
+      <div class="stats-grid" id="stats-grid"></div>
+      <div class="chart-row">
+        <div class="card chart-card">
+          <h3>等级分布</h3>
+          <canvas id="chart-level" width="300" height="300"></canvas>
+        </div>
+        <div class="card chart-card">
+          <h3>最近动态</h3>
+          <div class="activity-list" id="activity-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="view" id="view-students">
+      <div class="view-header">
+        <h2>👥 学生管理</h2>
+        <div class="view-actions">
+          <input type="text" id="search-student" placeholder="搜索学生..." class="input-search">
+          <select id="filter-level" class="input-select">
+            <option value="">全部等级</option>
+          </select>
+          <button class="btn-primary" id="btn-add-student">＋ 添加学生</button>
+          <button class="btn-secondary" id="btn-batch-add">批量添加</button>
+        </div>
+      </div>
+      <div class="student-grid" id="student-grid"></div>
+    </div>
+
+    <div class="view" id="view-pets">
+      <div class="view-header">
+        <h2>🐾 宠物乐园</h2>
+        <div class="view-actions">
+          <input type="text" id="search-pet" placeholder="搜索宠物..." class="input-search">
+        </div>
+      </div>
+      <div class="pet-grid" id="pet-grid"></div>
+    </div>
+
+    <div class="view" id="view-leaderboard">
+      <div class="view-header">
+        <h2>🏆 排行榜</h2>
+        <div class="view-actions">
+          <select id="leaderboard-type" class="input-select">
+            <option value="points">积分排行</option>
+            <option value="level">等级排行</option>
+            <option value="consecutive">连续签到</option>
+          </select>
+        </div>
+      </div>
+      <div class="leaderboard-list" id="leaderboard-list"></div>
+    </div>
+
+    <div class="view" id="view-tools">
+      <div class="view-header">
+        <h2>🛠 课堂工具</h2>
+      </div>
+      <div class="tools-grid">
+        <div class="tool-card" id="tool-random">
+          <div class="tool-icon">🎲</div>
+          <h3>随机点名</h3>
+          <p>随机抽取学生回答问题</p>
+          <button class="btn-primary" id="btn-random-start">开始点名</button>
+          <div class="random-options">
+            <label><input type="radio" name="random-mode" value="single" checked> 单人</label>
+            <label><input type="radio" name="random-mode" value="multi"> 多人</label>
+            <label><input type="radio" name="random-mode" value="group"> 小组</label>
+          </div>
+          <div id="random-count-group" style="display:none;margin-top:8px">
+            <label>人数：<input type="number" id="random-count" min="2" max="10" value="3" class="input-number"></label>
+          </div>
+          <div class="random-result" id="random-result"></div>
+        </div>
+        <div class="tool-card" id="tool-timer">
+          <div class="tool-icon">⏱</div>
+          <h3>课堂计时</h3>
+          <p>倒计时工具，控制教学节奏</p>
+          <div class="timer-display" id="timer-display">05:00</div>
+          <div class="timer-controls">
+            <input type="number" id="timer-minutes" min="1" max="60" value="5" class="input-number" style="width:60px">
+            <span>分钟</span>
+            <button class="btn-primary" id="btn-timer-start">开始</button>
+            <button class="btn-secondary" id="btn-timer-reset">重置</button>
+          </div>
+        </div>
+        <div class="tool-card" id="tool-batch">
+          <div class="tool-icon">⚡</div>
+          <h3>批量加分</h3>
+          <p>快速为多个学生加减分</p>
+          <select id="batch-behavior" class="input-select"></select>
+          <button class="btn-primary" id="btn-batch-points">选择学生并操作</button>
+        </div>
+        <div class="tool-card" id="tool-attendance">
+          <div class="tool-icon">📋</div>
+          <h3>电子考勤</h3>
+          <p>快速记录学生出勤</p>
+          <button class="btn-primary" id="btn-attendance">开始考勤</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="view" id="view-shop">
+      <div class="view-header">
+        <h2>🏪 积分商城</h2>
+        <button class="btn-secondary" id="btn-add-reward">＋ 添加奖品</button>
+      </div>
+      <div class="shop-grid" id="shop-grid"></div>
+    </div>
+
+    <div class="view" id="view-morning-reading">
+      <div id="mr-setup" class="mr-panel">
+        <h2>🐕 早读准备</h2>
+        <p style="color:var(--text-muted);margin-bottom:20px">送柯基冲出地球 · 全班早读互动</p>
+        <div class="mr-setup-row">
+          <label>早读时长</label>
+          <select id="mr-duration" class="input-select" style="width:100%">
+            <option value="10">10 分钟</option>
+            <option value="15">15 分钟</option>
+            <option value="20" selected>20 分钟</option>
+            <option value="25">25 分钟</option>
+            <option value="30">30 分钟</option>
+          </select>
+        </div>
+        <div class="mr-setup-row">
+          <label>滚动内容（课文/单词，将在大屏上滚动展示）</label>
+          <textarea id="mr-scroll-text" rows="4" placeholder="输入早读课文或单词..." style="width:100%;background:var(--bg-input);color:var(--text-primary);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px;font-size:16px;font-family:inherit;resize:vertical"></textarea>
+        </div>
+        <div class="mr-setup-row">
+          <label>滚动速度</label>
+          <select id="mr-scroll-speed" class="input-select" style="width:100%">
+            <option value="1">很慢</option>
+            <option value="2">慢</option>
+            <option value="3" selected>适中</option>
+            <option value="4">快</option>
+            <option value="5">很快</option>
+          </select>
+        </div>
+        <div class="mr-setup-row">
+          <label>🎤 噪声分贝阈值（低于此值视为安静，能量条将衰减）</label>
+          <div style="display:flex;align-items:center;gap:12px">
+            <input type="range" id="mr-db-threshold" min="20" max="80" value="40" style="flex:1;accent-color:var(--accent)">
+            <span id="mr-db-threshold-val" style="min-width:50px;font-weight:600;color:var(--accent-light)">40 dB</span>
+          </div>
+        </div>
+        <div class="mr-setup-row">
+          <label>🔇 安静多久后能量衰减（秒）</label>
+          <select id="mr-quiet-duration" class="input-select" style="width:100%">
+            <option value="3">3 秒</option>
+            <option value="5" selected>5 秒</option>
+            <option value="8">8 秒</option>
+            <option value="10">10 秒</option>
+            <option value="15">15 秒</option>
+          </select>
+        </div>
+        <button class="btn-primary btn-lg" id="mr-start-btn">🚀 开始早读</button>
+        <div id="mr-history-section" style="margin-top:32px;text-align:left">
+          <h3 style="margin-bottom:12px">📋 早读记录</h3>
+          <div id="mr-history-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="view" id="view-settings">
+      <div class="view-header">
+        <h2>⚙ 设置</h2>
+      </div>
+      <div class="settings-sections">
+        <div class="card settings-card">
+          <h3>🏷 自定义行为标签</h3>
+          <p class="settings-desc">根据班级/学科需求自定义加减分项</p>
+          <div class="behavior-config">
+            <div class="behavior-group">
+              <h4>👍 加分项</h4>
+              <div id="positive-behaviors-list" class="behavior-list"></div>
+              <div class="behavior-add-row">
+                <input type="text" id="new-positive-name" placeholder="行为名称" class="input-sm">
+                <input type="number" id="new-positive-points" placeholder="分值" class="input-sm input-number" value="1" min="1" max="100">
+                <input type="text" id="new-positive-icon" placeholder="图标" class="input-sm" value="👍" maxlength="2">
+                <button class="btn-sm btn-primary" id="btn-add-positive">添加</button>
+              </div>
+            </div>
+            <div class="behavior-group">
+              <h4>👎 减分项</h4>
+              <div id="negative-behaviors-list" class="behavior-list"></div>
+              <div class="behavior-add-row">
+                <input type="text" id="new-negative-name" placeholder="行为名称" class="input-sm">
+                <input type="number" id="new-negative-points" placeholder="分值" class="input-sm input-number" value="1" min="1" max="100">
+                <input type="text" id="new-negative-icon" placeholder="图标" class="input-sm" value="👎" maxlength="2">
+                <button class="btn-sm btn-primary" id="btn-add-negative">添加</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="card settings-card">
+          <h3>🐾 宠物设置</h3>
+          <div class="setting-row">
+            <label>宠物退级机制</label>
+            <select id="pet-risk-mode" class="input-select">
+              <option value="none">不退级</option>
+              <option value="exp">扣经验值</option>
+              <option value="downgrade">可退级（扣分超过当前等级经验则降级）</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <label>宠物领养方式</label>
+            <select id="pet-adopt-mode" class="input-select">
+              <option value="random">随机分配</option>
+              <option value="choose">学生自主选择</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <label>心情衰减速率（每分钟）</label>
+            <input type="number" id="mood-decay-rate" class="input-number" value="2" min="0" max="10">
+          </div>
+        </div>
+        <div class="card settings-card">
+          <h3>💾 数据管理</h3>
+          <div class="setting-row">
+            <label>行为历史记录上限</label>
+            <input type="number" id="history-limit" class="input-number" value="500" min="50" max="10000" step="50">
+          </div>
+          <div class="setting-actions">
+            <button class="btn-primary" id="btn-save-settings">保存设置</button>
+            <button class="btn-danger" id="btn-clear-data">清除所有数据</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<div class="modal-overlay" id="modal-overlay">
+  <div class="modal" id="modal">
+    <div class="modal-header">
+      <h3 id="modal-title">标题</h3>
+      <button class="modal-close" id="modal-close">&times;</button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+    <div class="modal-footer" id="modal-footer"></div>
+  </div>
+</div>
+
+<div class="toast-container" id="toast-container"></div>
+
+<div class="evolution-overlay" id="evolution-overlay">
+  <div class="evolution-content">
+    <div class="gift-box" id="gift-box">
+      <div class="gift-lid"></div>
+      <div class="gift-body"></div>
+    </div>
+    <div class="evolution-result" id="evolution-result"></div>
+  </div>
+</div>
+
+<div id="mr-screen" class="mr-screen" style="display:none">
+  <canvas id="mr-starfield" class="mr-starfield"></canvas>
+  <canvas id="mr-particles" class="mr-particles"></canvas>
+  <div class="mr-top-bar">
+    <div class="mr-timer" id="mr-timer">20:00</div>
+    <div class="mr-db-display">
+      <div class="mr-db-label">🎤 实时分贝</div>
+      <div class="mr-db-value" id="mr-db-value">0 dB</div>
+      <div class="mr-db-bar">
+        <div class="mr-db-fill" id="mr-db-fill"></div>
+        <div class="mr-db-threshold-line" id="mr-db-threshold-line"></div>
+      </div>
+    </div>
+    <div class="mr-energy-label">全班能量</div>
+    <div class="mr-energy-value" id="mr-energy-value">0%</div>
+  </div>
+  <div class="mr-scroll-area" id="mr-scroll-area">
+    <div class="mr-scroll-text" id="mr-scroll-text-display"></div>
+  </div>
+  <div class="mr-corgi-area">
+    <div class="mr-energy-bar">
+      <div class="mr-energy-fill" id="mr-energy-fill"></div>
+      <div class="mr-energy-node" style="left:25%"><span>25%</span></div>
+      <div class="mr-energy-node" style="left:50%"><span>50%</span></div>
+      <div class="mr-energy-node" style="left:75%"><span>75%</span></div>
+      <div class="mr-energy-node active" style="left:100%"><span>100%</span></div>
+    </div>
+    <div class="mr-corgi" id="mr-corgi">
+      <img src="mr-assets/corgi-hero.jpg" alt="柯基" class="mr-corgi-img">
+    </div>
+    <div class="mr-rocket" id="mr-rocket">
+      <img src="mr-assets/rocket-boost.jpg" alt="火箭" class="mr-rocket-img">
+      <div class="mr-flame-container" id="mr-flame-container"></div>
+    </div>
+  </div>
+  <div class="mr-check-area" id="mr-check-area" style="display:none">
+    <div class="mr-rolling-name" id="mr-rolling-name"></div>
+    <div class="mr-check-buttons" id="mr-check-buttons" style="display:none">
+      <button class="mr-score-btn mr-score-good" data-score="3">大声朗读 +3</button>
+      <button class="mr-score-btn mr-score-ok" data-score="1">认真跟读 +1</button>
+      <button class="mr-score-btn mr-score-bad" data-score="-1">需要努力 -1</button>
+    </div>
+  </div>
+  <div class="mr-bottom-bar">
+    <button class="mr-bar-btn" id="mr-check-btn">🎯 随机抽查</button>
+    <button class="mr-bar-btn" id="mr-pause-btn">⏸ 暂停</button>
+    <button class="mr-bar-btn mr-bar-btn-danger" id="mr-end-btn">⏹ 结束早读</button>
+  </div>
+</div>
+
+<div id="mr-launch-overlay" class="mr-launch-overlay" style="display:none">
+  <canvas id="mr-launch-particles" class="mr-launch-particles"></canvas>
+  <div class="mr-launch-bg-img">
+    <img src="mr-assets/launch-bg.jpg" alt="">
+  </div>
+  <div class="mr-launch-content">
+    <div class="mr-launch-corgi-img">
+      <img src="mr-assets/corgi-hero.jpg" alt="柯基">
+    </div>
+    <div class="mr-launch-rocket-img">
+      <img src="mr-assets/rocket-boost.jpg" alt="火箭">
+    </div>
+    <div class="mr-launch-flames" id="mr-launch-flames"></div>
+    <div class="mr-launch-title" id="mr-launch-title">柯基冲出地球！</div>
+    <div class="mr-launch-subtitle" id="mr-launch-subtitle">全班早读能量已满！</div>
+  </div>
+  <div class="mr-screen-flash" id="mr-screen-flash"></div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
